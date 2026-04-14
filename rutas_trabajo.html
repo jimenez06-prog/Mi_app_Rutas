@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>EMERGENCIA IAAP 2026 – Despliegue de Brigadas – SAG Maule</title>
+  <meta name="description" content="Aplicación para planificar rutas de trabajo en terreno a partir de coordenadas UTM." />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --sag-green: #1a6b3a;
+      --sag-green-light: #2d9e58;
+      --sag-green-dark: #124d29;
+      --accent: #f0a500;
+      --accent-light: #ffd166;
+      --bg: #f4f7f4;
+      --card: #ffffff;
+      --text: #1e2d24;
+      --text-muted: #5a7065;
+      --border: #d1e0d5;
+      --danger: #c0392b;
+      --info: #2980b9;
+      --shadow: 0 2px 12px rgba(26,107,58,0.10);
+      --radius: 12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── HEADER ─────────────────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, var(--sag-green-dark) 0%, var(--sag-green) 60%, var(--sag-green-light) 100%);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 3px 16px rgba(0,0,0,0.25);
+      position: sticky;
+      top: 0;
+      z-index: 999;
+    }
+    .header-icon {
+      width: 46px; height: 46px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+      border: 2px solid rgba(255,255,255,0.3);
+    }
+    .header-text .h-line1 { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.85; margin-bottom: 1px; }
+    .header-text .h-line2 { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; line-height: 1.15; }
+    .header-text .h-line3 { font-size: 0.68rem; opacity: 0.75; margin-top: 2px; letter-spacing: 0.04em; }
+    .header-badge {
+      margin-left: auto;
+      background: var(--accent);
+      color: #111;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 20px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    /* ── MAIN LAYOUT ─────────────────────────────────────── */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 370px 1fr;
+      grid-template-rows: auto 1fr auto;
+      gap: 0;
+      max-height: calc(100vh - 74px);
+      overflow: hidden;
+    }
+
+    /* ── PANEL LATERAL ───────────────────────────────────── */
+    #panel {
+      grid-column: 1;
+      grid-row: 1 / 4;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .section {
+      padding: 18px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section:last-child { border-bottom: none; }
+
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--sag-green);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ── UPLOAD ZONE ─────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--sag-green-light);
+      border-radius: var(--radius);
+      padding: 20px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+      background: #f0faf4;
+      position: relative;
+    }
+    .upload-zone:hover { background: #e3f5ea; border-color: var(--sag-green); }
+    .upload-zone.dragover { background: #c8ecd6; border-color: var(--sag-green-dark); }
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%;
+    }
+    .upload-icon { font-size: 2rem; margin-bottom: 6px; }
+    .upload-zone p { font-size: 0.82rem; color: var(--text-muted); line-height: 1.4; }
+    .upload-zone strong { color: var(--sag-green); }
+
+    .file-info {
+      display: none;
+      background: #e8f5ee;
+      border: 1px solid var(--sag-green-light);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      color: var(--sag-green-dark);
+      margin-top: 10px;
+      align-items: center;
+      gap: 8px;
+    }
+    .file-info.show { display: flex; }
+    .file-info span { flex: 1; font-weight: 600; }
+
+    /* ── PUNTO DE INICIO ─────────────────────────────────── */
+    .btn-geo {
+      width: 100%;
+      padding: 10px 14px;
+      background: linear-gradient(135deg, var(--sag-green), var(--sag-green-light));
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-geo:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-geo:active { transform: translateY(0); }
+
+    .divider {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin: 10px 0;
+      position: relative;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      width: 38%;
+      height: 1px;
+      background: var(--border);
+    }
+    .divider::before { left: 0; }
+    .divider::after { right: 0; }
+
+    label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); display: block; margin-bottom: 4px; }
+
+    input[type="number"], input[type="text"], select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-family: 'Inter', sans-serif;
+      color: var(--text);
+      background: #fafdfc;
+      transition: border-color 0.2s;
+      margin-bottom: 8px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--sag-green-light); }
+
+    .input-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    #geo-status {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      min-height: 18px;
+    }
+    #geo-status.ok { color: var(--sag-green); }
+    #geo-status.err { color: var(--danger); }
+
+    /* ── BOTÓN PRINCIPAL ─────────────────────────────────── */
+    .btn-main {
+      width: 100%;
+      padding: 13px 16px;
+      background: linear-gradient(135deg, var(--sag-green-dark), var(--sag-green));
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      letter-spacing: 0.02em;
+      box-shadow: 0 4px 14px rgba(26,107,58,0.35);
+    }
+    .btn-main:hover { opacity: 0.92; transform: translateY(-2px); box-shadow: 0 6px 18px rgba(26,107,58,0.4); }
+    .btn-main:active { transform: translateY(0); }
+    .btn-main:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    .btn-maps {
+      width: 100%;
+      padding: 12px 16px;
+      background: linear-gradient(135deg, #1565c0, #1976d2);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(21,101,192,0.3);
+    }
+    .btn-maps:hover { opacity: 0.92; transform: translateY(-1px); }
+
+    /* ── STATS ───────────────────────────────────────────── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .stat-card {
+      background: linear-gradient(135deg, #f0faf4, #e3f5ea);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-value { font-size: 1.4rem; font-weight: 700; color: var(--sag-green); }
+    .stat-label { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── LISTA DE PUNTOS ─────────────────────────────────── */
+    #lista-puntos {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #lista-puntos li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f7fbf8;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      font-size: 0.82rem;
+    }
+    #lista-puntos li:hover { background: #e3f5ea; border-color: var(--sag-green-light); }
+    #lista-puntos li .num {
+      background: var(--sag-green);
+      color: #fff;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    #lista-puntos li.punto-inicio .num { background: var(--accent); color: #111; }
+    #lista-puntos li .info strong { display: block; color: var(--text); }
+    #lista-puntos li .info span { color: var(--text-muted); font-size: 0.76rem; }
+
+    /* ── MAPA ────────────────────────────────────────────── */
+    #map {
+      grid-column: 2;
+      grid-row: 1 / 4;
+      width: 100%;
+      height: 100%;
+      min-height: 400px;
+      z-index: 1;
+    }
+
+    /* ── ALERTAS ─────────────────────────────────────────── */
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      display: none;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+    .alert.show { display: block; }
+    .alert-warning { background: #fff8e1; border: 1px solid #f0a500; color: #7a5200; }
+    .alert-info { background: #e3f2fd; border: 1px solid var(--info); color: #0d47a1; }
+    .alert-error { background: #fdecea; border: 1px solid var(--danger); color: var(--danger); }
+
+    /* ── LOADER ──────────────────────────────────────────── */
+    .loader-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .loader-overlay.show { display: flex; }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 5px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    .loader-overlay p { color: #fff; font-weight: 600; font-size: 0.9rem; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── POPUP LEAFLET ───────────────────────────────────── */
+    .popup-content { font-family: 'Inter', sans-serif; min-width: 180px; }
+    .popup-content .popup-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 26px; height: 26px;
+      background: var(--sag-green);
+      color: #fff;
+      border-radius: 50%;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .popup-content h3 { font-size: 0.9rem; font-weight: 700; color: var(--sag-green-dark); margin-bottom: 4px; }
+    .popup-content .popup-row { font-size: 0.8rem; color: #444; margin: 2px 0; }
+    .popup-content .popup-row strong { color: var(--text-muted); }
+    .popup-content .popup-coords { font-size: 0.72rem; color: #888; margin-top: 6px; font-family: monospace; }
+
+    /* ── FOOTER ──────────────────────────────────────────── */
+    footer {
+      background: var(--sag-green-dark);
+      color: rgba(255,255,255,0.6);
+      text-align: center;
+      font-size: 0.72rem;
+      padding: 8px;
+      grid-column: 1 / 3;
+      position: relative;
+      z-index: 2;
+    }
+    footer strong { color: rgba(255,255,255,0.9); }
+
+    /* ── RESPONSIVE (móvil) ──────────────────────────────── */
+    @media (max-width: 768px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+        max-height: none;
+        overflow: visible;
+      }
+      #panel {
+        grid-column: 1;
+        grid-row: 1;
+        max-height: 60vh;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      #map {
+        grid-column: 1;
+        grid-row: 2;
+        min-height: 55vw;
+        height: 55vw;
+      }
+      footer { grid-column: 1; grid-row: 3; }
+      .header-badge { display: none; }
+    }
+
+    /* Scrollbar custom */
+    #panel::-webkit-scrollbar { width: 5px; }
+    #panel::-webkit-scrollbar-track { background: transparent; }
+    #panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div class="loader-overlay" id="loader">
+  <div class="spinner"></div>
+  <p id="loader-msg">Procesando planilla...</p>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-icon">🗺️</div>
+  <div class="header-text">
+    <div class="h-line1">EMERGENCIA IAAP 2026</div>
+    <div class="h-line2">DESPLIEGUE DE BRIGADAS EN TERRENO</div>
+    <div class="h-line3">SERVICIO AGRÍCOLA Y GANADERO – REGIÓN DEL MAULE</div>
+  </div>
+  <span class="header-badge">Traspatios</span>
+</header>
+
+<!-- MAIN -->
+<main>
+  <!-- PANEL LATERAL -->
+  <div id="panel">
+
+    <!-- SECCIÓN 1: CARGAR PLANILLA -->
+    <div class="section">
+      <div class="section-title">📂 Cargar Planilla</div>
+      <div class="upload-zone" id="drop-zone">
+        <input type="file" id="file-input" accept=".xlsx,.xls" />
+        <div class="upload-icon">📊</div>
+        <p><strong>COORDENADAS_TRASPATIOS.xlsx</strong><br/>
+        Arrastra aquí o haz clic para seleccionar</p>
+      </div>
+      <div class="file-info" id="file-info">
+        <span class="file-emoji">✅</span>
+        <span id="file-name-text">—</span>
+        <small id="file-count-text"></small>
+      </div>
+      <div class="alert alert-error" id="alert-file"></div>
+    </div>
+
+    <!-- SECCIÓN 2: PUNTO DE INICIO -->
+    <div class="section">
+      <div class="section-title">📍 Punto de Inicio</div>
+      <button class="btn-geo" id="btn-geolocate">
+        <span>📡</span> Usar mi ubicación actual
+      </button>
+      <p id="geo-status"></p>
+      <div class="divider">o ingresa coordenadas UTM</div>
+
+      <label>Huso UTM</label>
+      <select id="start-huso">
+        <option value="19" selected>Huso 19 Sur (habitual)</option>
+        <option value="18">Huso 18 Sur</option>
+      </select>
+
+      <div class="input-pair">
+        <div>
+          <label>Coord X (Este)</label>
+          <input type="number" id="start-x" placeholder="Ej: 282096" step="1" />
+        </div>
+        <div>
+          <label>Coord Y (Norte)</label>
+          <input type="number" id="start-y" placeholder="Ej: 6069458" step="1" />
+        </div>
+      </div>
+
+      <div id="utm-preview" style="font-size:0.75rem; color:var(--sag-green); min-height:16px; margin-top:-4px; margin-bottom:6px;"></div>
+
+      <div class="alert alert-info" id="alert-inicio" style="display:none;">
+        ℹ️ Si no se ingresan coordenadas, la ruta comenzará desde el punto más al norte de la planilla.
+      </div>
+    </div>
+
+    <!-- SECCIÓN 3: GENERAR RUTA -->
+    <div class="section">
+      <div class="section-title">⚙️ Generar Ruta</div>
+      <button class="btn-main" id="btn-generar" disabled>
+        🔄 Calcular Ruta Óptima
+      </button>
+      <div class="alert alert-warning" id="alert-waypoints"></div>
+    </div>
+
+    <!-- SECCIÓN 4: ESTADÍSTICAS (oculta hasta generar) -->
+    <div class="section" id="section-stats" style="display:none;">
+      <div class="section-title">📊 Resumen</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value" id="stat-puntos">0</div>
+          <div class="stat-label">Puntos a visitar</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-dist">— km</div>
+          <div class="stat-label">Distancia total est.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 5: GOOGLE MAPS (oculta hasta generar) -->
+    <div class="section" id="section-maps" style="display:none;">
+      <div class="section-title">🧭 Navegar</div>
+      <a id="btn-maps" class="btn-maps" href="#" target="_blank" rel="noopener noreferrer">
+        <img src="https://www.gstatic.com/images/branding/product/1x/maps_32dp.png" width="20" height="20" alt="Google Maps" />
+        Abrir Ruta en Google Maps
+      </a>
+      <div class="alert alert-warning" id="alert-gm-split" style="display:none; margin-top:8px;"></div>
+    </div>
+
+    <!-- SECCIÓN 6: LISTA DE PUNTOS (oculta hasta generar) -->
+    <div class="section" id="section-lista" style="display:none;">
+      <div class="section-title">📋 Orden de Visita</div>
+      <ul id="lista-puntos"></ul>
+    </div>
+
+  </div><!-- /panel -->
+
+  <!-- MAPA -->
+  <div id="map"></div>
+
+</main>
+
+<footer>
+  <strong>SAG Rutas de Terreno</strong> · Versión 1.0 · Abril 2026 ·
+  Columnas usadas: K=Huso, L=COORD_X, M=COORD_Y + NOMBRE, ESTABLECIM, TELEFONO
+</footer>
+
+<!-- ═══════════════════ SCRIPTS ═══════════════════ -->
+
+<!-- SheetJS para leer xlsx -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- Proj4js para conversión UTM → WGS84 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+
+<!-- Leaflet -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CONFIGURACIÓN DE PROYECCIONES UTM (HUSO 18 Y 19, SUR)
+// ═══════════════════════════════════════════════════════════
+proj4.defs('EPSG:32718', '+proj=utm +zone=18 +south +datum=WGS84 +units=m +no_defs');
+proj4.defs('EPSG:32719', '+proj=utm +zone=19 +south +datum=WGS84 +units=m +no_defs');
+
+// ═══════════════════════════════════════════════════════════
+//  ESTADO GLOBAL
+// ═══════════════════════════════════════════════════════════
+let puntosRaw = [];       // datos leídos del xlsx sin convertir
+let puntosConv = [];      // {lat, lon, nombre, establecim, telefono, huso, x, y}
+let rutaOrdenada = [];    // índices de puntosConv en orden de visita
+let startLat = null, startLon = null;
+let startMarker = null;
+let markersLayer = null;
+let polylineLayer = null;
+
+// ═══════════════════════════════════════════════════════════
+//  MAPA LEAFLET
+// ═══════════════════════════════════════════════════════════
+const map = L.map('map', { zoomControl: true, attributionControl: true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  maxZoom: 19,
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>'
+}).addTo(map);
+map.setView([-35.5, -71.5], 8);
+
+markersLayer = L.layerGroup().addTo(map);
+polylineLayer = L.layerGroup().addTo(map);
+
+// ═══════════════════════════════════════════════════════════
+//  UTILIDADES
+// ═══════════════════════════════════════════════════════════
+
+function showLoader(msg) {
+  document.getElementById('loader-msg').textContent = msg || 'Procesando...';
+  document.getElementById('loader').classList.add('show');
+}
+function hideLoader() { document.getElementById('loader').classList.remove('show'); }
+
+function showAlert(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.add('show');
+  el.style.display = '';
+}
+function hideAlert(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('show');
+  el.style.display = 'none';
+}
+
+function toNum(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return isNaN(n) ? null : n;
+}
+
+function dist(a, b) {
+  // distancia euclidiana en grados (suficiente para ordenar puntos en zona local)
+  const dlat = a.lat - b.lat;
+  const dlon = a.lon - b.lon;
+  return Math.sqrt(dlat * dlat + dlon * dlon);
+}
+
+function distKm(a, b) {
+  // distancia Haversine en km
+  const R = 6371;
+  const dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLon = (b.lon - a.lon) * Math.PI / 180;
+  const s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+// Convierte UTM → WGS84
+function utmToLatLon(x, y, huso) {
+  const epsg = (huso === 18) ? 'EPSG:32718' : 'EPSG:32719';
+  try {
+    const [lon, lat] = proj4(epsg, 'EPSG:4326', [x, y]);
+    return { lat, lon };
+  } catch (e) {
+    return null;
+  }
+}
+
+// Ícono personalizado numerado
+function makeIcon(num, color = '#1a6b3a') {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42">
+      <path d="M16 0C7.163 0 0 7.163 0 16c0 9 16 26 16 26S32 25 32 16C32 7.163 24.837 0 16 0z"
+        fill="${color}" stroke="#fff" stroke-width="1.5"/>
+      <circle cx="16" cy="16" r="11" fill="rgba(255,255,255,0.25)"/>
+      <text x="16" y="21" text-anchor="middle" font-family="Inter,Arial,sans-serif"
+        font-size="${num < 100 ? 11 : 9}" font-weight="700" fill="#fff">${num}</text>
+    </svg>`;
+  return L.divIcon({
+    html: svg,
+    iconSize: [32, 42],
+    iconAnchor: [16, 42],
+    popupAnchor: [0, -38],
+    className: ''
+  });
+}
+
+function makeStartIcon() {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" viewBox="0 0 36 48">
+      <path d="M18 0C8.059 0 0 8.059 0 18c0 10.5 18 30 18 30S36 28.5 36 18C36 8.059 27.941 0 18 0z"
+        fill="#f0a500" stroke="#fff" stroke-width="2"/>
+      <circle cx="18" cy="18" r="12" fill="rgba(255,255,255,0.25)"/>
+      <text x="18" y="23" text-anchor="middle" font-family="Inter,Arial,sans-serif"
+        font-size="15" font-weight="700" fill="#111">★</text>
+    </svg>`;
+  return L.divIcon({
+    html: svg,
+    iconSize: [36, 48],
+    iconAnchor: [18, 48],
+    popupAnchor: [0, -44],
+    className: ''
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LECTURA DEL XLSX
+// ═══════════════════════════════════════════════════════════
+
+document.getElementById('file-input').addEventListener('change', handleFileSelect);
+
+// Drag & drop
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('dragover');
+  const f = e.dataTransfer.files[0];
+  if (f) processFile(f);
+});
+
+function handleFileSelect(e) {
+  const f = e.target.files[0];
+  if (f) processFile(f);
+}
+
+function processFile(file) {
+  if (!file.name.match(/\.xlsx?$/i)) {
+    showAlert('alert-file', '⚠️ Solo se aceptan archivos .xlsx o .xls');
+    return;
+  }
+  hideAlert('alert-file');
+  showLoader('Leyendo planilla...');
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      puntosRaw = [];
+      puntosConv = [];
+
+      if (json.length < 2) {
+        hideLoader();
+        showAlert('alert-file', '⚠️ La planilla no tiene datos suficientes.');
+        return;
+      }
+
+      // La fila 0 es encabezado; columnas son 0-indexed
+      // K=10, L=11, M=12 (0-indexed)
+      const headerRow = json[0].map(h => String(h).toUpperCase().trim());
+
+      // Buscar índices por nombre de columna o posición
+      const idxHuso   = getCIdx(headerRow, 'HUSO',      10);
+      const idxX      = getCIdx(headerRow, 'COORD_X',   11);
+      const idxY      = getCIdx(headerRow, 'COORD_Y',   12);
+      const idxNombre = getCIdx(headerRow, 'NOMBRE',    null);
+      const idxEstab  = getCIdx(headerRow, ['ESTABLECIM','ESTABLECIMIENTO'], null);
+      const idxTel    = getCIdx(headerRow, ['TELEFONO','TELÉFONO','TEL'], null);
+
+      let errCount = 0;
+
+      for (let i = 1; i < json.length; i++) {
+        const row = json[i];
+        const husoRaw = toNum(row[idxHuso]);
+        const xRaw    = toNum(row[idxX]);
+        const yRaw    = toNum(row[idxY]);
+
+        if (xRaw === null || yRaw === null) continue; // fila sin datos
+
+        const huso = (husoRaw === 18) ? 18 : 19;
+        const conv = utmToLatLon(xRaw, yRaw, huso);
+        if (!conv) { errCount++; continue; }
+
+        puntosConv.push({
+          lat:        conv.lat,
+          lon:        conv.lon,
+          nombre:     idxNombre !== null ? String(row[idxNombre] || '—') : '—',
+          establecim: idxEstab  !== null ? String(row[idxEstab]  || '—') : '—',
+          telefono:   idxTel    !== null ? String(row[idxTel]    || '—') : '—',
+          huso:       huso,
+          x:          xRaw,
+          y:          yRaw,
+          fila:       i + 1,
+        });
+      }
+
+      hideLoader();
+
+      if (puntosConv.length === 0) {
+        showAlert('alert-file', '⚠️ No se encontraron coordenadas válidas en la planilla.');
+        return;
+      }
+
+      // Mostrar info del archivo
+      document.getElementById('file-name-text').textContent = file.name;
+      document.getElementById('file-count-text').textContent = `${puntosConv.length} puntos leídos`;
+      document.getElementById('file-info').classList.add('show');
+
+      if (errCount > 0) {
+        showAlert('alert-file', `⚠️ ${errCount} fila(s) no pudieron convertirse y fueron omitidas.`);
+      }
+
+      // Habilitar botón
+      document.getElementById('btn-generar').disabled = false;
+      document.getElementById('alert-inicio').style.display = '';
+
+      // Mostrar puntos en mapa (sin ruta aún)
+      renderPuntosRaw();
+
+    } catch (err) {
+      hideLoader();
+      showAlert('alert-file', `❌ Error al leer la planilla: ${err.message}`);
+      console.error(err);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// Busca el índice de una columna por nombre o devuelve el default
+function getCIdx(headers, names, defaultIdx) {
+  const arr = Array.isArray(names) ? names : [names];
+  for (const n of arr) {
+    const idx = headers.findIndex(h => h.includes(n));
+    if (idx !== -1) return idx;
+  }
+  return defaultIdx;
+}
+
+// Render previo (sin numeración ni ruta)
+function renderPuntosRaw() {
+  markersLayer.clearLayers();
+  polylineLayer.clearLayers();
+  const bounds = [];
+  puntosConv.forEach((p, i) => {
+    const marker = L.marker([p.lat, p.lon], { icon: makeIcon('·', '#5a7065') })
+      .bindPopup(buildPopup(p, null));
+    markersLayer.addLayer(marker);
+    bounds.push([p.lat, p.lon]);
+  });
+  if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40] });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GEOLOCALIZACIÓN
+// ═══════════════════════════════════════════════════════════
+
+document.getElementById('btn-geolocate').addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    document.getElementById('geo-status').textContent = '❌ Geolocalización no disponible en este navegador.';
+    document.getElementById('geo-status').className = 'err';
+    return;
+  }
+  document.getElementById('geo-status').textContent = '📡 Obteniendo ubicación...';
+  document.getElementById('geo-status').className = '';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      startLat = pos.coords.latitude;
+      startLon = pos.coords.longitude;
+
+      // Convertir GPS → UTM para mostrar en los campos
+      // Determinar huso automáticamente (Chile zona sur: 18 o 19)
+      const husoAuto = (startLon < -72) ? 18 : 19;
+      const epsgFrom = 'EPSG:4326';
+      const epsgTo   = husoAuto === 18 ? 'EPSG:32718' : 'EPSG:32719';
+      try {
+        const [xUTM, yUTM] = proj4(epsgFrom, epsgTo, [startLon, startLat]);
+        document.getElementById('start-huso').value = String(husoAuto);
+        document.getElementById('start-x').value = Math.round(xUTM);
+        document.getElementById('start-y').value = Math.round(yUTM);
+        updateUtmPreview();
+      } catch(e) {}
+
+      document.getElementById('geo-status').textContent =
+        `✅ Ubicación obtenida (precisión ±${Math.round(pos.coords.accuracy)} m)`;
+      document.getElementById('geo-status').className = 'ok';
+
+      // Dibujar marcador de inicio en el mapa
+      if (startMarker) map.removeLayer(startMarker);
+      startMarker = L.marker([startLat, startLon], { icon: makeStartIcon() })
+        .bindPopup('<div class="popup-content"><h3>★ Tu posición actual</h3></div>')
+        .addTo(map);
+      map.setView([startLat, startLon], 13);
+    },
+    err => {
+      let mensaje = err.message;
+      // Si el error es de permisos o se está ejecutando desde un archivo/http inseguro en celular
+      if (err.code === 1 || window.location.protocol !== 'https:') {
+        if (window.location.protocol === 'file:') {
+          mensaje = "Bloqueado por Android. El archivo no se puede leer localmente. Debe publicarse en la web o ingresa manualmente.";
+        } else if (window.location.hostname !== 'localhost' && window.location.protocol !== 'https:') {
+          mensaje = "Bloqueado por Android. Se requiere acceso seguro (HTTPS) o ingresa coordenadas manualmente.";
+        } else {
+          mensaje = "Permiso denegado por el usuario.";
+        }
+      }
+      document.getElementById('geo-status').textContent = `❌ Error: ${mensaje}`;
+      document.getElementById('geo-status').className = 'err';
+    },
+    { enableHighAccuracy: true, timeout: 12000 }
+  );
+});
+
+// Preview en tiempo real: muestra lat/lon al tipear UTM
+function updateUtmPreview() {
+  const x = parseFloat(document.getElementById('start-x').value);
+  const y = parseFloat(document.getElementById('start-y').value);
+  const h = parseInt(document.getElementById('start-huso').value);
+  const preview = document.getElementById('utm-preview');
+  if (isNaN(x) || isNaN(y)) { preview.textContent = ''; return; }
+  const conv = utmToLatLon(x, y, h);
+  if (conv) {
+    preview.textContent = `↳ Lat: ${conv.lat.toFixed(5)}  |  Lon: ${conv.lon.toFixed(5)}`;
+  } else {
+    preview.textContent = '⚠️ Coordenadas fuera de rango';
+  }
+}
+['start-x','start-y','start-huso'].forEach(id =>
+  document.getElementById(id).addEventListener('input', updateUtmPreview)
+);
+
+// ═══════════════════════════════════════════════════════════
+//  ALGORITMO NEAREST NEIGHBOR (ruta lógica)
+// ═══════════════════════════════════════════════════════════
+
+function nearestNeighbor(puntos, startPt) {
+  const n = puntos.length;
+  const visited = new Array(n).fill(false);
+  const order = [];
+  let current = startPt; // {lat, lon}
+
+  for (let step = 0; step < n; step++) {
+    let bestIdx = -1, bestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (visited[i]) continue;
+      const d = dist(current, puntos[i]);
+      if (d < bestDist) { bestDist = d; bestIdx = i; }
+    }
+    visited[bestIdx] = true;
+    order.push(bestIdx);
+    current = puntos[bestIdx];
+  }
+  return order;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GENERAR RUTA
+// ═══════════════════════════════════════════════════════════
+
+document.getElementById('btn-generar').addEventListener('click', () => {
+  if (puntosConv.length === 0) return;
+
+  showLoader('Calculando ruta óptima...');
+
+  // Leer punto de inicio desde campos UTM
+  const xInput  = parseFloat(document.getElementById('start-x').value);
+  const yInput  = parseFloat(document.getElementById('start-y').value);
+  const husoSel = parseInt(document.getElementById('start-huso').value);
+
+  let startPt;
+  if (!isNaN(xInput) && !isNaN(yInput)) {
+    const conv = utmToLatLon(xInput, yInput, husoSel);
+    if (conv) {
+      startPt = conv;
+      startLat = conv.lat; startLon = conv.lon;
+    }
+  }
+
+  if (!startPt && startLat !== null && startLon !== null) {
+    startPt = { lat: startLat, lon: startLon };
+  }
+
+  if (!startPt) {
+    // Sin punto de inicio: usar el punto con mayor Y (más al norte)
+    const maxY = puntosConv.reduce((a, b) => a.lat > b.lat ? a : b);
+    startPt = maxY;
+    startLat = startPt.lat; startLon = startPt.lon;
+  }
+
+  // Calcular ruta
+  setTimeout(() => {
+    rutaOrdenada = nearestNeighbor(puntosConv, startPt);
+
+    // Calcular distancia total estimada
+    let totalKm = 0;
+    let prev = startPt;
+    for (const idx of rutaOrdenada) {
+      totalKm += distKm(prev, puntosConv[idx]);
+      prev = puntosConv[idx];
+    }
+
+    // Renderizar mapa
+    renderRuta(startPt);
+
+    // Estadísticas
+    document.getElementById('stat-puntos').textContent = puntosConv.length;
+    document.getElementById('stat-dist').textContent = totalKm.toFixed(1) + ' km';
+
+    // Google Maps URL
+    buildMapsUrl(startPt);
+
+    // Lista de puntos
+    buildLista();
+
+    // Mostrar secciones ocultas
+    document.getElementById('section-stats').style.display = '';
+    document.getElementById('section-maps').style.display = '';
+    document.getElementById('section-lista').style.display = '';
+
+    hideLoader();
+
+    // Scroll a sección maps en móvil
+    if (window.innerWidth <= 768) {
+      document.getElementById('section-maps').scrollIntoView({ behavior: 'smooth' });
+    }
+  }, 50);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER EN MAPA
+// ═══════════════════════════════════════════════════════════
+
+function renderRuta(startPt) {
+  markersLayer.clearLayers();
+  polylineLayer.clearLayers();
+
+  // Marcador de inicio
+  if (startMarker) map.removeLayer(startMarker);
+  startMarker = L.marker([startPt.lat, startPt.lon], { icon: makeStartIcon() })
+    .bindPopup('<div class="popup-content"><h3>★ Punto de Inicio</h3><div class="popup-coords">' +
+      `Lat: ${startPt.lat.toFixed(6)}<br>Lon: ${startPt.lon.toFixed(6)}</div></div>`)
+    .addTo(map);
+
+  const latlngs = [[startPt.lat, startPt.lon]];
+
+  rutaOrdenada.forEach((idx, order) => {
+    const p = puntosConv[idx];
+    const num = order + 1;
+    const marker = L.marker([p.lat, p.lon], { icon: makeIcon(num) })
+      .bindPopup(buildPopup(p, num));
+    markersLayer.addLayer(marker);
+    latlngs.push([p.lat, p.lon]);
+  });
+
+  // Línea de ruta
+  L.polyline(latlngs, {
+    color: '#1a6b3a',
+    weight: 3,
+    opacity: 0.65,
+    dashArray: '8 5'
+  }).addTo(polylineLayer);
+
+  // Ajustar vista
+  map.fitBounds(latlngs, { padding: [40, 40] });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  POPUP CONTENT
+// ═══════════════════════════════════════════════════════════
+
+function buildPopup(p, num) {
+  const numHtml = num !== null
+    ? `<span class="popup-num">${num}</span><br/>`
+    : '';
+  return `<div class="popup-content">
+    ${numHtml}
+    <h3>${p.nombre}</h3>
+    <div class="popup-row"><strong>Establecimiento:</strong> ${p.establecim}</div>
+    <div class="popup-row"><strong>Teléfono:</strong> ${p.telefono}</div>
+    <div class="popup-coords">
+      UTM H${p.huso}: X=${Math.round(p.x).toLocaleString()} / Y=${Math.round(p.y).toLocaleString()}<br/>
+      Lat: ${p.lat.toFixed(6)} | Lon: ${p.lon.toFixed(6)}
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GOOGLE MAPS URL
+// ═══════════════════════════════════════════════════════════
+
+function buildMapsUrl(startPt) {
+  // Google Maps acepta hasta 10 waypoints (12 paradas incluido origen/destino)
+  const MAX_WP = 10;
+  const ordered = rutaOrdenada.map(i => puntosConv[i]);
+
+  const origin = `${startPt.lat},${startPt.lon}`;
+  hideAlert('alert-gm-split');
+  document.getElementById('alert-gm-split').style.display = 'none';
+
+  if (ordered.length <= MAX_WP + 1) {
+    // Cabe todo en un solo link
+    const destination = `${ordered[ordered.length - 1].lat},${ordered[ordered.length - 1].lon}`;
+    const waypoints = ordered.slice(0, -1).map(p => `${p.lat},${p.lon}`).join('/');
+    const url = `https://www.google.com/maps/dir/${origin}/${waypoints ? waypoints + '/' : ''}${destination}`;
+    document.getElementById('btn-maps').href = url;
+
+    document.getElementById('alert-gm-split').style.display = 'none';
+  } else {
+    // Demasiados puntos: tomar los primeros MAX_WP+1 destinos
+    const chunk = ordered.slice(0, MAX_WP + 1);
+    const destination = `${chunk[chunk.length - 1].lat},${chunk[chunk.length - 1].lon}`;
+    const waypoints = chunk.slice(0, -1).map(p => `${p.lat},${p.lon}`).join('/');
+    const url = `https://www.google.com/maps/dir/${origin}/${waypoints}/${destination}`;
+    document.getElementById('btn-maps').href = url;
+
+    const msg = `⚠️ Google Maps gratuito tiene un límite de ${MAX_WP + 1} destinos por ruta. ` +
+      `Se incluirán los primeros ${MAX_WP + 1} puntos (de ${ordered.length} totales). ` +
+      `Al llegar al último punto, carga la siguiente sección.`;
+    const alertEl = document.getElementById('alert-gm-split');
+    alertEl.textContent = msg;
+    alertEl.style.display = 'block';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LISTA DE PUNTOS (orden de visita)
+// ═══════════════════════════════════════════════════════════
+
+function buildLista() {
+  const ul = document.getElementById('lista-puntos');
+  ul.innerHTML = '';
+
+  // Punto de inicio
+  const liStart = document.createElement('li');
+  liStart.classList.add('punto-inicio');
+  liStart.innerHTML = `
+    <div class="num">★</div>
+    <div class="info">
+      <strong>Punto de Inicio</strong>
+      <span>Lat: ${startLat.toFixed(5)} | Lon: ${startLon.toFixed(5)}</span>
+    </div>`;
+  ul.appendChild(liStart);
+
+  rutaOrdenada.forEach((idx, order) => {
+    const p = puntosConv[idx];
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <div class="num">${order + 1}</div>
+      <div class="info">
+        <strong>${p.nombre}</strong>
+        <span>${p.establecim} · ☎ ${p.telefono}</span>
+      </div>`;
+    li.addEventListener('click', () => {
+      map.setView([p.lat, p.lon], 16);
+      // Abrir popup del marker correspondiente
+      markersLayer.eachLayer(layer => {
+        if (Math.abs(layer.getLatLng().lat - p.lat) < 0.00001 &&
+            Math.abs(layer.getLatLng().lng - p.lon) < 0.00001) {
+          layer.openPopup();
+        }
+      });
+      if (window.innerWidth <= 768) {
+        document.getElementById('map').scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+    ul.appendChild(li);
+  });
+}
+</script>
+</body>
+</html>
